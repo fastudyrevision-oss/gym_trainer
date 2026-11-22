@@ -63,18 +63,18 @@ enum class ExerciseProvider(
     val description: String,
     val pros: String
 ) {
-    WGER(
-        title = "wger API",
-        icon = Icons.Default.FitnessCenter,
-        badge = "REST API (Community)",
-        description = "Official wger.de Django REST API with translations, muscle SVG diagrams and user photos.",
-        pros = "Multi-language • Anatomical diagrams"
+    SQLITE_OFFLINE(
+        title = "Pre-built 200 (Offline)",
+        icon = Icons.Default.Storage,
+        badge = "200 Pre-built Exercises (0ms)",
+        description = "Pre-compiled offline database with 200 exercises spanning all muscle groups, start/finish animations and zero network latency.",
+        pros = "100% Offline • Instant Search • Auto-Loop Movement"
     ),
     FREE_DB(
         title = "Free Exercise DB",
         icon = Icons.Default.PhotoLibrary,
         badge = "876 Exercises (Auto-Loop)",
-        description = "Open-source GitHub database by yuhonas with 100% dual start & finish photos that loop automatically.",
+        description = "Open-source GitHub database with 100% dual start & finish photos that loop automatically.",
         pros = "100% Dual Photos • Looping Animation • Fast CDN"
     ),
     EXERCISE_DB(
@@ -84,12 +84,12 @@ enum class ExerciseProvider(
         description = "Open ExerciseDB dataset with 100% start & peak demonstration images, difficulty ratings and coaching tips.",
         pros = "Start/Peak Poses • Auto-Loop • Difficulty & MET"
     ),
-    SQLITE_OFFLINE(
-        title = "Offline SQLite",
-        icon = Icons.Default.Storage,
-        badge = "Bundled Local DB (0ms)",
-        description = "Pre-bundled local SQLite database with 20 curated exercises, zero network latency and full offline support.",
-        pros = "100% Offline • 0ms Latency • Dual-Pose Animation"
+    WGER(
+        title = "wger API",
+        icon = Icons.Default.FitnessCenter,
+        badge = "REST API (Community)",
+        description = "Official wger.de Django REST API with translations, muscle SVG diagrams and user photos.",
+        pros = "Multi-language • Anatomical diagrams"
     )
 }
 
@@ -120,27 +120,31 @@ class MainActivity : ComponentActivity() {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ExerciseComparisonScreen() {
-    var selectedTab by remember { mutableStateOf(ExerciseProvider.FREE_DB) }
+    var selectedTab by remember { mutableStateOf(ExerciseProvider.SQLITE_OFFLINE) }
     var exercises by remember { mutableStateOf<List<Exercise>>(emptyList()) }
     var error by remember { mutableStateOf<String?>(null) }
     var loading by remember { mutableStateOf(true) }
+    var searchQuery by remember { mutableStateOf("") }
+    var selectedMuscleFilter by remember { mutableStateOf("All") }
     var selectedExercise by remember { mutableStateOf<Exercise?>(null) }
 
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
     val dbHelper = remember { ExerciseDatabaseHelper(context) }
 
-    fun loadData(provider: ExerciseProvider) {
+    // Muscle group quick filter chips
+    val muscleFilters = listOf("All", "Chest", "Back", "Legs", "Shoulders", "Arms", "Abdominals")
+
+    fun loadData(provider: ExerciseProvider, query: String = searchQuery, muscle: String = selectedMuscleFilter) {
         loading = true
         error = null
         coroutineScope.launch {
             try {
                 val data = withContext(Dispatchers.IO) {
                     when (provider) {
-                        ExerciseProvider.WGER -> {
-                            val remote = fetchWgerExercises(limit = 20)
-                            dbHelper.insertExercises(remote, "wger")
-                            remote
+                        ExerciseProvider.SQLITE_OFFLINE -> {
+                            dbHelper.ensurePrebuiltLoaded()
+                            dbHelper.searchPrebuiltExercises(query = query, muscleFilter = muscle)
                         }
                         ExerciseProvider.FREE_DB -> {
                             val remote = fetchFreeDbExercises(limit = 20)
@@ -152,22 +156,23 @@ fun ExerciseComparisonScreen() {
                             dbHelper.insertExercises(remote, "exercisedb")
                             remote
                         }
-                        ExerciseProvider.SQLITE_OFFLINE -> {
-                            dbHelper.getExercises("sqlite_bundled", limit = 20)
+                        ExerciseProvider.WGER -> {
+                            val remote = fetchWgerExercises(limit = 20)
+                            dbHelper.insertExercises(remote, "wger")
+                            remote
                         }
                     }
                 }
                 exercises = data
             } catch (e: Exception) {
-                // If remote fails, fallback to SQLite cache
                 val cached = withContext(Dispatchers.IO) {
                     val pKey = when (provider) {
-                        ExerciseProvider.WGER -> "wger"
+                        ExerciseProvider.SQLITE_OFFLINE -> ExerciseDatabaseHelper.PROVIDER_PREBUILT_200
                         ExerciseProvider.FREE_DB -> "free_db"
                         ExerciseProvider.EXERCISE_DB -> "exercisedb"
-                        ExerciseProvider.SQLITE_OFFLINE -> "sqlite_bundled"
+                        ExerciseProvider.WGER -> "wger"
                     }
-                    dbHelper.getExercises(pKey, limit = 20)
+                    dbHelper.getExercises(pKey, limit = 200)
                 }
                 if (cached.isNotEmpty()) {
                     exercises = cached
@@ -182,7 +187,7 @@ fun ExerciseComparisonScreen() {
     }
 
     LaunchedEffect(selectedTab) {
-        loadData(selectedTab)
+        loadData(selectedTab, searchQuery, selectedMuscleFilter)
     }
 
     Scaffold(
@@ -191,22 +196,22 @@ fun ExerciseComparisonScreen() {
                 title = {
                     Column {
                         Text(
-                            text = "Gym Trainer • Provider Comparison",
+                            text = "Gym Trainer • 200 Pre-built Exercises",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            text = "Compare wger vs FreeDB vs ExerciseDB vs SQLite",
+                            text = if (selectedTab == ExerciseProvider.SQLITE_OFFLINE) "100% Offline SQLite with Movement Animations" else "Provider Comparison Mode",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 },
                 actions = {
-                    IconButton(onClick = { loadData(selectedTab) }, enabled = !loading) {
+                    IconButton(onClick = { loadData(selectedTab, searchQuery, selectedMuscleFilter) }, enabled = !loading) {
                         Icon(
                             imageVector = Icons.Default.Refresh,
-                            contentDescription = "Reload provider data"
+                            contentDescription = "Reload data"
                         )
                     }
                 },
@@ -221,7 +226,7 @@ fun ExerciseComparisonScreen() {
                 .fillMaxSize()
                 .padding(innerPadding)
         ) {
-            // Scrollable Tab Row for 4 Providers
+            // Scrollable Tab Row for Providers
             ScrollableTabRow(
                 selectedTabIndex = selectedTab.ordinal,
                 edgePadding = 16.dp,
@@ -251,6 +256,57 @@ fun ExerciseComparisonScreen() {
             // Provider Info Banner
             ProviderSummaryCard(provider = selectedTab, count = exercises.size)
 
+            // Fast Instant Search Bar (Only shown on Pre-built 200 or SQLite)
+            if (selectedTab == ExerciseProvider.SQLITE_OFFLINE) {
+                Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
+                    OutlinedTextField(
+                        value = searchQuery,
+                        onValueChange = { newQuery ->
+                            searchQuery = newQuery
+                            loadData(selectedTab, newQuery, selectedMuscleFilter)
+                        },
+                        placeholder = { Text("Search 200 exercises by name, muscle, equipment...") },
+                        leadingIcon = {
+                            Icon(Icons.Default.Search, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                        },
+                        trailingIcon = {
+                            if (searchQuery.isNotEmpty()) {
+                                IconButton(onClick = {
+                                    searchQuery = ""
+                                    loadData(selectedTab, "", selectedMuscleFilter)
+                                }) {
+                                    Icon(Icons.Default.Clear, contentDescription = "Clear search")
+                                }
+                            }
+                        },
+                        singleLine = true,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    Spacer(Modifier.height(6.dp))
+
+                    // Muscle Group Quick Chips
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        muscleFilters.forEach { muscle ->
+                            FilterChip(
+                                selected = selectedMuscleFilter == muscle,
+                                onClick = {
+                                    selectedMuscleFilter = muscle
+                                    loadData(selectedTab, searchQuery, muscle)
+                                },
+                                label = { Text(muscle) }
+                            )
+                        }
+                    }
+                }
+            }
+
             when {
                 loading -> {
                     Box(
@@ -261,7 +317,7 @@ fun ExerciseComparisonScreen() {
                             CircularProgressIndicator()
                             Spacer(Modifier.height(16.dp))
                             Text(
-                                "Loading 20 exercises from ${selectedTab.title}...",
+                                "Loading exercises from ${selectedTab.title}...",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -293,13 +349,13 @@ fun ExerciseComparisonScreen() {
                                 )
                                 Spacer(Modifier.height(8.dp))
                                 Text(
-                                    text = error ?: "Unknown network error",
+                                    text = error ?: "Unknown error occurred",
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onErrorContainer
                                 )
                                 Spacer(Modifier.height(16.dp))
                                 Button(
-                                    onClick = { loadData(selectedTab) },
+                                    onClick = { loadData(selectedTab, searchQuery, selectedMuscleFilter) },
                                     colors = ButtonDefaults.buttonColors(
                                         containerColor = MaterialTheme.colorScheme.error
                                     )
@@ -312,7 +368,7 @@ fun ExerciseComparisonScreen() {
                 }
                 else -> {
                     LazyColumn(
-                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
                         verticalArrangement = Arrangement.spacedBy(16.dp)
                     ) {
                         items(exercises, key = { "${selectedTab.name}_${it.id}_${it.name}" }) { exercise ->
@@ -344,7 +400,7 @@ fun ProviderSummaryCard(provider: ExerciseProvider, count: Int) {
         shape = RoundedCornerShape(12.dp),
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 8.dp)
+            .padding(horizontal = 16.dp, vertical = 6.dp)
     ) {
         Column(modifier = Modifier.padding(12.dp)) {
             Row(
@@ -531,7 +587,7 @@ fun ExerciseCard(
 
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    text = "Tap to view full movement & details →",
+                    text = "Tap to view full movement & instructions →",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.primary,
                     fontWeight = FontWeight.SemiBold
@@ -541,10 +597,6 @@ fun ExerciseCard(
     }
 }
 
-/**
- * Automatically alternates and loops between exercise images (Start pose & Peak pose)
- * to create a live animation of the movement.
- */
 @Composable
 fun AutoLoopingExerciseImage(
     images: List<String>,
@@ -741,7 +793,7 @@ fun ExerciseDetailDialog(
                 // Large Animated Auto-Looping Preview in Dialog Header
                 if (exercise.allImages.isNotEmpty()) {
                     Text(
-                        text = "Animated Exercise Movement:",
+                        text = "Animated Movement:",
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.Bold
                     )
@@ -764,7 +816,7 @@ fun ExerciseDetailDialog(
                     Spacer(Modifier.height(12.dp))
 
                     Text(
-                        text = "Individual Photo Gallery (${exercise.allImages.size}):",
+                        text = "Individual Poses (${exercise.allImages.size}):",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -856,7 +908,7 @@ fun ExerciseDetailDialog(
                 if (exercise.extraInfo.isNotBlank()) {
                     Spacer(Modifier.height(6.dp))
                     Text(
-                        text = "Provider Details:",
+                        text = "Exercise Details:",
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.Bold
                     )
@@ -886,7 +938,7 @@ fun ExerciseDetailDialog(
     )
 }
 
-// ==================== PROVIDER FETCHERS ====================
+// ==================== REMOTE PROVIDER FETCHERS ====================
 
 fun fetchWgerExercises(limit: Int = 20): List<Exercise> {
     val url = URL("https://wger.de/api/v2/exerciseinfo/?limit=55&language__code=en")
@@ -939,7 +991,6 @@ fun parseWgerJson(results: JSONArray, limit: Int = 20): List<Exercise> {
         val rawDesc = selectedTr?.optString("description") ?: ""
         val description = cleanHtml(rawDesc)
 
-        // Parse Images
         val imagesArray = exercise.optJSONArray("images")
         val allImages = mutableListOf<String>()
         var mainImageUrl: String? = null
@@ -965,7 +1016,6 @@ fun parseWgerJson(results: JSONArray, limit: Int = 20): List<Exercise> {
             }
         }
 
-        // Muscles & Diagram
         val musclesArray = exercise.optJSONArray("muscles")
         val muscles = mutableListOf<String>()
         var muscleImageUrl: String? = null
@@ -1148,7 +1198,6 @@ fun parseExerciseDbJson(array: JSONArray, limit: Int = 20): List<Exercise> {
             .joinToString(" ") { it.replaceFirstChar { c -> c.uppercase() } }
         val met = item.optDouble("met", 0.0)
 
-        // Parse Primary and Secondary Muscles
         val primaryMuscles = mutableListOf<String>()
         val pmArr = item.optJSONArray("primary_muscles")
         if (pmArr != null) {
@@ -1171,7 +1220,6 @@ fun parseExerciseDbJson(array: JSONArray, limit: Int = 20): List<Exercise> {
             }
         }
 
-        // Parse Instructions
         val instructions = mutableListOf<String>()
         val instArr = item.optJSONArray("instructions_en")
         if (instArr != null) {
@@ -1180,7 +1228,6 @@ fun parseExerciseDbJson(array: JSONArray, limit: Int = 20): List<Exercise> {
             }
         }
 
-        // Parse Tips
         val tips = mutableListOf<String>()
         val tipsArr = item.optJSONArray("tips_en")
         if (tipsArr != null) {
@@ -1189,7 +1236,6 @@ fun parseExerciseDbJson(array: JSONArray, limit: Int = 20): List<Exercise> {
             }
         }
 
-        // Parse Images (start and peak poses for auto-loop)
         val images = mutableListOf<String>()
         val imgObj = item.optJSONObject("images")
         val flatObj = imgObj?.optJSONObject("flat")
