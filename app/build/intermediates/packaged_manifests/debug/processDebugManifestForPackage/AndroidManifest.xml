@@ -25,7 +25,8 @@
         android:label="@string/app_name"
         android:roundIcon="@drawable/ic_launcher"
         android:supportsRtl="true"
-        android:theme="@style/Theme.ExerciseApp" >
+        android:theme="@style/Theme.ExerciseApp"
+        android:usesCleartextTraffic="true" >
         <activity
             android:name="com.example.exerciseapp.MainActivity"
             android:exported="true"

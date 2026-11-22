@@ -1,7 +1,7 @@
 {
     "logs": [
         {
-            "outputFile": "com.example.exerciseapp-mergeDebugResources-45:/values-lv/values-lv.xml",
+            "outputFile": "com.example.exerciseapp-mergeDebugResources-49:/values-lv/values-lv.xml",
             "map": [
                 {
                     "source": "C:\\Users\\User\\.gradle\\caches\\8.12\\transforms\\98f3e9f074d120e4535486532d463f90\\transformed\\material3-release\\res\\values-lv\\values-lv.xml",

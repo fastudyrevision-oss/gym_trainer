@@ -1,7 +1,7 @@
 {
     "logs": [
         {
-            "outputFile": "com.example.exerciseapp-mergeDebugResources-45:/values-hu/values-hu.xml",
+            "outputFile": "com.example.exerciseapp-mergeDebugResources-49:/values-hu/values-hu.xml",
             "map": [
                 {
                     "source": "C:\\Users\\User\\.gradle\\caches\\8.12\\transforms\\19b7b92dcd9096aedfd45688aba0d8f3\\transformed\\core-1.15.0\\res\\values-hu\\values-hu.xml",
